@@ -1,0 +1,191 @@
+/* ===== VARIABLES & RESET ===== */
+:root{
+  --bg:#0f1120; --bg2:#181b30; --card:#1e2138; --card2:#262a45;
+  --txt:#e8eaf6; --muted:#8b90b5; --accent:#00e5ff; --accent2:#7c4dff;
+  --pink:#ff3d7f; --pink-glow:#ff3d7f80; --ok:#00e676; --radius:16px;
+  --shadow:0 8px 30px rgba(0,0,0,.4);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  background:radial-gradient(circle at 50% 0%,var(--bg2),var(--bg));
+  color:var(--txt);overflow:hidden;touch-action:manipulation;
+}
+
+/* ===== HEADER / ONGLETS ===== */
+.app-header{padding:14px 16px 0;text-align:center}
+.app-title{font-size:1.5rem;letter-spacing:.5px;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));
+  -webkit-background-clip:text;background-clip:text;color:transparent;}
+.tabs{display:flex;gap:8px;margin-top:12px;background:var(--card);
+  padding:6px;border-radius:var(--radius);}
+.tab{flex:1;padding:12px;border:none;border-radius:12px;background:transparent;
+  color:var(--muted);font-size:1rem;font-weight:600;cursor:pointer;transition:.25s;}
+.tab.active{background:linear-gradient(135deg,var(--accent2),var(--accent));
+  color:#fff;box-shadow:0 4px 16px rgba(124,77,255,.4);}
+
+/* ===== PANELS ===== */
+main{position:relative;height:calc(100% - 96px)}
+.tab-panel{display:none;height:100%;position:relative}
+.tab-panel.active{display:block;animation:fadeIn .3s}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+.empty-hint{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  color:var(--muted);text-align:center;width:80%;font-size:1.05rem;pointer-events:none}
+
+/* ===== BADGE TOUR ===== */
+.turn-badge{position:absolute;top:16px;left:50%;transform:translateX(-50%);
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  padding:8px 20px;border-radius:30px;font-weight:700;font-size:1.1rem;z-index:5;
+  box-shadow:0 4px 20px rgba(0,229,255,.35);}
+
+/* ===== CERCLE DE JOUEURS ===== */
+.circle-stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.players-circle{position:relative;width:min(88vw,420px);aspect-ratio:1;
+  transition:transform .6s cubic-bezier(.34,1.3,.5,1);}
+.center-halo{position:absolute;top:50%;left:50%;width:110px;height:110px;
+  transform:translate(-50%,-50%);border-radius:50%;
+  background:radial-gradient(circle,var(--accent2),transparent 70%);
+  filter:blur(6px);opacity:.55;transition:.3s;z-index:1;}
+.center-halo.pulse{animation:haloPulse .6s ease-out}
+@keyframes haloPulse{0%{transform:translate(-50%,-50%) scale(1)}
+  50%{transform:translate(-50%,-50%) scale(1.6);opacity:.9}
+  100%{transform:translate(-50%,-50%) scale(1);opacity:.55}}
+
+.player-token{position:absolute;top:50%;left:50%;width:82px;height:82px;
+  margin:-41px;border-radius:50%;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;background:var(--card);
+  border:2px solid transparent;cursor:grab;transition:transform .5s,border-color .3s,box-shadow .3s;
+  z-index:2;user-select:none;}
+.player-token .pname{font-size:.78rem;font-weight:600;max-width:70px;
+  text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.player-token.active-player{border-color:var(--accent);
+  box-shadow:0 0 25px var(--accent),inset 0 0 12px rgba(0,229,255,.3);transform:scale(1.12)}
+.player-token.dragging{opacity:.6;z-index:20;cursor:grabbing;transition:none}
+
+/* Pastille de pénalité */
+.penalty-pill{position:absolute;top:-6px;right:-6px;background:var(--pink);
+  color:#fff;font-size:.75rem;font-weight:700;min-width:24px;height:24px;
+  padding:0 5px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 0 12px var(--pink-glow);}
+
+/* Chiffre arraché qui vole vers le centre */
+.flying-num{position:fixed;font-size:1.4rem;font-weight:800;color:var(--pink);
+  z-index:100;pointer-events:none;text-shadow:0 0 10px var(--pink-glow);}
+
+/* ===== ACTION BAR / FAB ===== */
+.action-bar{position:absolute;bottom:18px;left:0;right:0;padding:0 18px;
+  display:flex;flex-direction:row;align-items:center;justify-content:center;
+  gap:10px;z-index:10;flex-wrap:wrap}
+.fab{border:none;cursor:pointer;color:#fff;font-weight:700;
+  box-shadow:var(--shadow);transition:transform .15s,box-shadow .2s;}
+.fab:active{transform:scale(.92)}
+.fab-sm{width:52px;height:52px;border-radius:50%;font-size:1.3rem;background:var(--card2)}
+.fab-lg{padding:16px 24px;border-radius:30px;font-size:1.1rem;
+  background:linear-gradient(135deg,var(--accent2),var(--accent));
+  box-shadow:0 6px 24px rgba(0,229,255,.4)}
+#btnPenalty{background:linear-gradient(135deg,var(--pink),#ff7043)}
+
+/* ===== PLATEAU DE DÉS ===== */
+.dice-board{display:flex;flex-wrap:wrap;gap:18px;padding:20px;
+  justify-content:center;align-content:flex-start;height:100%;overflow-y:auto}
+.dice-wrapper{display:flex;flex-direction:column;align-items:center;gap:8px;position:relative}
+.dice-close{position:absolute;top:-8px;right:-8px;width:24px;height:24px;
+  border-radius:50%;border:none;background:var(--pink);color:#fff;cursor:pointer;
+  font-size:.9rem;line-height:1;z-index:3}
+
+/* Faces génériques (2D) */
+.die{width:80px;height:80px;display:flex;align-items:center;justify-content:center;
+  font-size:1.6rem;font-weight:800;color:#fff;position:relative;
+  text-shadow:0 1px 3px rgba(0,0,0,.5);transition:transform .1s}
+.die.rolling{animation:shake .5s}
+@keyframes shake{0%,100%{transform:rotate(0)}
+  20%{transform:rotate(-18deg) scale(1.05)}40%{transform:rotate(15deg)}
+  60%{transform:rotate(-10deg)}80%{transform:rotate(8deg)}}
+
+.shape-triangle{clip-path:polygon(50% 5%,95% 95%,5% 95%);padding-top:18px;align-items:flex-end;padding-bottom:8px}
+.shape-square{border-radius:14px}
+.shape-hexagon{clip-path:polygon(25% 5%,75% 5%,100% 50%,75% 95%,25% 95%,0 50%)}
+.shape-octagon{clip-path:polygon(30% 3%,70% 3%,97% 30%,97% 70%,70% 97%,30% 97%,3% 70%,3% 30%)}
+
+/* Cube 3D (4-6 faces) */
+.die-3d{width:80px;height:80px;perspective:400px}
+.cube{width:100%;height:100%;position:relative;transform-style:preserve-3d;
+  transform:rotateX(-20deg) rotateY(-20deg);transition:transform .6s}
+.cube.rolling{animation:spin3d .6s}
+@keyframes spin3d{0%{transform:rotateX(0) rotateY(0)}
+  100%{transform:rotateX(360deg) rotateY(360deg)}}
+.cube-face{position:absolute;width:80px;height:80px;display:flex;
+  align-items:center;justify-content:center;font-size:1.8rem;font-weight:800;
+  color:#fff;border:2px solid rgba(255,255,255,.25);border-radius:8px;
+  text-shadow:0 1px 3px rgba(0,0,0,.5)}
+.f-front{transform:translateZ(40px)}.f-back{transform:rotateY(180deg) translateZ(40px)}
+.f-right{transform:rotateY(90deg) translateZ(40px)}.f-left{transform:rotateY(-90deg) translateZ(40px)}
+.f-top{transform:rotateX(90deg) translateZ(40px)}.f-bottom{transform:rotateX(-90deg) translateZ(40px)}
+
+.die-name{font-size:.75rem;color:var(--muted);max-width:90px;text-align:center;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.btn-roll{padding:6px 14px;border:none;border-radius:20px;background:var(--card2);
+  color:var(--txt);cursor:pointer;font-size:.85rem}
+.btn-roll:active{transform:scale(.94)}
+
+/* ===== MODALES ===== */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);
+  display:flex;align-items:center;justify-content:center;z-index:50;padding:20px;animation:fadeIn .2s}
+.modal{background:var(--card);border-radius:var(--radius);padding:24px;width:100%;
+  max-width:380px;box-shadow:var(--shadow);max-height:90vh;overflow-y:auto;animation:pop .25s}
+.modal-lg{max-width:440px}
+@keyframes pop{from{transform:scale(.9);opacity:0}to{transform:scale(1);opacity:1}}
+.modal h2{margin-bottom:16px;font-size:1.25rem}
+.modal-hint{color:var(--muted);font-size:.85rem;margin:8px 0}
+.field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px;font-size:.9rem;color:var(--muted)}
+.field .opt{font-size:.75rem}
+.field-row{display:flex;gap:10px}.field-row .field{flex:1}
+input,select{background:var(--bg2);border:1px solid #333a5c;border-radius:10px;
+  padding:11px;color:var(--txt);font-size:1rem;width:100%}
+input[type=color]{height:46px;padding:4px;cursor:pointer}
+.modal-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
+.btn-primary,.btn-secondary,.btn-ghost{padding:11px 18px;border:none;border-radius:12px;
+  font-weight:600;cursor:pointer;font-size:.95rem}
+.btn-primary{background:linear-gradient(135deg,var(--accent2),var(--accent));color:#fff}
+.btn-secondary{background:var(--card2);color:var(--txt)}
+.btn-ghost{background:transparent;color:var(--muted)}
+
+.choice-grid{display:flex;flex-direction:column;gap:12px}
+.choice-card{display:flex;align-items:center;gap:14px;padding:18px;border-radius:14px;
+  background:var(--card2);border:2px solid transparent;color:var(--txt);cursor:pointer;font-size:1rem}
+.choice-card:hover{border-color:var(--accent)}
+.choice-emoji{font-size:1.8rem}
+
+.slider-toggle{display:flex;background:var(--bg2);border-radius:12px;padding:4px}
+.seg{flex:1;padding:10px;border:none;background:transparent;color:var(--muted);
+  border-radius:9px;cursor:pointer;font-weight:600}
+.seg.active{background:var(--accent2);color:#fff}
+
+.faces-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.faces-grid input{text-align:center;padding:12px 4px}
+
+.penalty-list{list-style:none;max-height:50vh;overflow-y:auto}
+.penalty-list li{display:flex;align-items:center;justify-content:space-between;
+  padding:12px;background:var(--card2);border-radius:12px;margin-bottom:8px}
+.pen-controls{display:flex;align-items:center;gap:8px}
+.pen-controls button{width:34px;height:34px;border-radius:50%;border:none;
+  background:var(--pink);color:#fff;font-size:1.1rem;cursor:pointer}
+.pen-controls span{min-width:28px;text-align:center;font-weight:700}
+
+[hidden]{display:none!important}
+
+/* --- Bouton de suppression dans la modale de suppression --- */
+.del-btn {
+  background: #e63946;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: transform .1s, background .2s;
+}
+.del-btn:hover { background: #c1121f; }
+.del-btn:active { transform: scale(.92); }
