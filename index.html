@@ -2,199 +2,44 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="description" content="Dé_Compte : gestionnaire de tours et moteur de dés pour jeux de société.">
-  <title>Dé_Compte 🎲</title>
-  <link rel="stylesheet" href="style.css">
-      <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#0f1120">
-  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="description" content="Dé_Compte : le compagnon de vos jeux de société. Tours, scores, pénalités, dés et tirage au sort.">
+  <meta name="theme-color" content="#161331">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Dé_Compte">
+  <title>Dé_Compte</title>
+  <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@500;600;700;800&display=swap">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- ===== EN-TÊTE / ONGLETS ===== -->
-  <header class="app-header">
-    <h1 class="app-title">Dé_Compte <span aria-hidden="true">🎲</span></h1>
-    <nav class="tabs" role="tablist" aria-label="Navigation principale">
-      <button class="tab active" role="tab" aria-selected="true" data-tab="players">👥 Joueurs</button>
-      <button class="tab" role="tab" aria-selected="false" data-tab="dice">🎲 Dés</button>
-    </nav>
-  </header>
+  <div class="app" id="app">
+    <main class="screens">
+      <!-- Partie -->
+      <section class="screen" id="screen-game" data-screen="game" aria-label="Partie"></section>
+      <!-- Dés -->
+      <section class="screen" id="screen-dice" data-screen="dice" aria-label="Dés" hidden></section>
+      <!-- Scores -->
+      <section class="screen" id="screen-scores" data-screen="scores" aria-label="Scores" hidden></section>
+      <!-- Outils -->
+      <section class="screen" id="screen-tools" data-screen="tools" aria-label="Outils" hidden></section>
+    </main>
 
-  <main>
-    <!-- ============================================= -->
-    <!-- ONGLET 1 : GESTION DES TOURS -->
-    <!-- ============================================= -->
-    <section id="tab-players" class="tab-panel active" role="tabpanel">
-      <div class="turn-badge" id="turnBadge">Tour 1</div>
-
-      <!-- Carrousel circulaire des joueurs -->
-      <div class="circle-stage">
-        <div class="center-halo" id="centerHalo" aria-hidden="true"></div>
-        <div class="players-circle" id="playersCircle"></div>
-        <div class="empty-hint" id="emptyHint">Ajoutez des joueurs pour commencer 👇</div>
-      </div>
-
-      <!-- Barre d'actions flottante -->
-      <div class="action-bar">
-        <button class="fab fab-sm" id="btnUndo" title="Annuler le dernier tour" aria-label="Annuler">↩️</button>
-        <button class="fab fab-sm" id="btnAddPlayer" title="Ajouter un joueur" aria-label="Ajouter un joueur">➕</button>
-        <button class="fab fab-sm" id="btnDeletePlayer" title="Supprimer des joueurs" aria-label="Supprimer des joueurs">➖</button>
-        <button class="fab fab-sm" id="btnReverse" title="Changer de sens" aria-label="Changer de sens">🔄</button>
-        <button class="fab fab-sm" id="btnPenalty" title="Ajouter une pénalité" aria-label="Pénalité">⚠️</button>
-        <button class="fab fab-lg" id="btnNextTurn" title="Tour suivant">Tour ▶</button>
-      </div>
-    </section>
-
-    <!-- ============================================= -->
-    <!-- ONGLET 2 : DÉS -->
-    <!-- ============================================= -->
-    <section id="tab-dice" class="tab-panel" role="tabpanel">
-      <div class="dice-board" id="diceBoard">
-        <div class="empty-hint" id="diceEmptyHint">Créez un dé avec le bouton ➕</div>
-      </div>
-
-      <div class="action-bar">
-        <button class="fab fab-sm" id="btnAddDice" title="Créer un dé">➕</button>
-        <button class="fab fab-lg" id="btnRollAll" title="Lancer tous les dés">🎲 Tout lancer</button>
-      </div>
-    </section>
-  </main>
-
-  <!-- ============================================= -->
-  <!-- MODALES -->
-  <!-- ============================================= -->
-
-  <!-- Modale : ajouter un joueur -->
-  <div class="modal-overlay" id="modalPlayer" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="mpTitle">
-      <h2 id="mpTitle">Nouveau joueur</h2>
-      <input type="text" id="playerNameInput" placeholder="Nom du joueur" maxlength="16" autocomplete="off">
-      <div class="modal-actions">
-        <button class="btn-ghost" data-close>Annuler</button>
-        <button class="btn-primary" id="confirmAddPlayer">Ajouter</button>
-      </div>
-    </div>
+    <nav class="bottom-nav" id="bottomNav" aria-label="Navigation principale"></nav>
   </div>
 
-  <!-- Modale : pénalité -->
-  <div class="modal-overlay" id="modalPenalty" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="penTitle">
-      <h2 id="penTitle">Ajouter une pénalité</h2>
-      <p class="modal-hint">Sélectionnez un joueur, il sautera son/ses tour(s).</p>
-      <ul class="penalty-list" id="penaltyList"></ul>
-      <div class="modal-actions">
-        <button class="btn-ghost" data-close>Fermer</button>
-      </div>
-    </div>
-  </div>
+  <!-- Couches flottantes : panneaux, toasts, effets -->
+  <div class="sheet-layer" id="sheetLayer" hidden></div>
+  <div class="toast-layer" id="toastLayer" aria-live="polite"></div>
+  <canvas class="fx-layer" id="fxLayer" aria-hidden="true"></canvas>
 
-    <!-- Modale : supprimer des joueurs -->
-  <div class="modal-overlay" id="modalDelete" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="delTitle">
-      <h2 id="delTitle">Supprimer des joueurs</h2>
-      <p class="modal-hint">Cliquez sur la corbeille pour retirer un joueur.</p>
-      <ul class="penalty-list" id="deleteList"></ul>
-      <div class="modal-actions">
-        <button class="btn-ghost" data-close>Fermer</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modale : choix type de dé -->
-  <div class="modal-overlay" id="modalDiceChoice" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="dcTitle">
-      <h2 id="dcTitle">Quel dé créer ?</h2>
-      <div class="choice-grid">
-        <button class="choice-card" id="chooseStandard">
-          <span class="choice-emoji">🎲</span><span>Dé standard (6 faces)</span>
-        </button>
-        <button class="choice-card" id="chooseCustom">
-          <span class="choice-emoji">✨</span><span>Dé personnalisé</span>
-        </button>
-      </div>
-      <div class="modal-actions">
-        <button class="btn-ghost" data-close>Annuler</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modale : dé standard -->
-  <div class="modal-overlay" id="modalStandard" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="stdTitle">
-      <h2 id="stdTitle">Dé standard 🎲</h2>
-      <label class="field">Couleur du dé
-        <input type="color" id="stdColor" value="#e63946">
-      </label>
-      <div class="modal-actions">
-        <button class="btn-ghost" data-close>Annuler</button>
-        <button class="btn-primary" id="confirmStandard">Utiliser</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modale : dé personnalisé -->
-  <div class="modal-overlay" id="modalCustom" hidden>
-    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="cusTitle">
-      <h2 id="cusTitle">Dé personnalisé ✨</h2>
-
-      <label class="field">Charger un dé sauvegardé
-        <select id="loadSavedSelect"><option value="">— Nouveau dé —</option></select>
-      </label>
-
-      <label class="field">Nom du dé <span class="opt">(requis pour sauvegarder)</span>
-        <input type="text" id="cusName" placeholder="Ex : Dé Poisson" maxlength="24">
-      </label>
-
-      <label class="field">Couleur
-        <input type="color" id="cusColor" value="#457b9d">
-      </label>
-
-      <div class="field">
-        <span>Type de face</span>
-        <div class="slider-toggle">
-          <button type="button" class="seg active" data-mode="number">🔢 Chiffre</button>
-          <button type="button" class="seg" data-mode="text">😀 Émoji/Texte</button>
-        </div>
-      </div>
-
-      <!-- Mode chiffre -->
-      <div id="numberFields">
-        <div class="field-row">
-          <label class="field">Mini <input type="number" id="cusMin" value="1"></label>
-          <label class="field">Max <input type="number" id="cusMax" value="6"></label>
-          <label class="field">Pas <input type="number" id="cusStep" value="1" min="1"></label>
-        </div>
-        <p class="modal-hint">💡 Le « pas » est l'écart entre les faces. Ex : de 2 à 8 avec un pas de 2 → faces 2, 4, 6, 8.</p>
-      </div>
-
-      <!-- Mode texte -->
-      <div id="textFields" hidden>
-        <label class="field">Nombre de faces
-          <input type="number" id="cusFaceCount" value="6" min="1" max="30">
-        </label>
-        <div class="faces-grid" id="facesGrid"></div>
-      </div>
-
-      <div class="modal-actions">
-        <button class="btn-ghost" data-close>Annuler</button>
-        <button class="btn-secondary" id="saveCustom">💾 Sauvegarder</button>
-        <button class="btn-primary" id="useCustom">Utiliser</button>
-      </div>
-    </div>
-  </div>
-
-  <script src="app.js"></script>
-    <script>
-    // Enregistrement du Service Worker pour rendre l'app installable + offline
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js')
-          .then(() => console.log('✅ Service Worker enregistré'))
-          .catch(err => console.warn('❌ SW échec', err));
-      });
-    }
-  </script>
+  <noscript>Dé_Compte a besoin de JavaScript pour fonctionner.</noscript>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>

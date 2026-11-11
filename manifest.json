@@ -1,24 +1,18 @@
 {
-  "name": "Dé_Compte 🎲",
+  "name": "Dé_Compte",
   "short_name": "Dé_Compte",
-  "description": "Gestionnaire de tours et moteur de dés pour jeux de société.",
+  "description": "Le compagnon de vos jeux de société : tours, scores, pénalités, dés et tirage au sort.",
+  "lang": "fr",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#0f1120",
-  "theme_color": "#0f1120",
+  "orientation": "any",
+  "background_color": "#161331",
+  "theme_color": "#161331",
+  "categories": ["games", "entertainment"],
   "icons": [
-    {
-      "src": "./icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "./icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

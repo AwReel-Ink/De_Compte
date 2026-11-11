@@ -1,47 +1,51 @@
 // sw.js — Service Worker Dé_Compte
-const CACHE_NAME = 'de-compte-v1';
-// Fichiers mis en cache pour le fonctionnement hors-ligne
+// À CHAQUE MISE EN LIGNE : augmenter VERSION pour que les joueurs reçoivent la nouvelle version.
+const VERSION = '2.0.1';
+const CACHE = 'de-compte-' + VERSION;
+const FONTS = 'de-compte-fonts';
+
 const ASSETS = [
-  './',
-  './index.html',
-  './style.css',
-  './app.js',
-  './manifest.json',
-  './icon-192.png',
-  './icon-512.png'
+  './', './index.html', './style.css', './manifest.json', './icon-192.png', './icon-512.png',
+  './js/app.js', './js/store.js', './js/db.js', './js/ui.js', './js/icons.js',
+  './js/game.js', './js/dice.js', './js/scores.js', './js/tools.js', './js/slot.js'
 ];
 
-// Installation : on précharge tous les assets
 self.addEventListener('install', e => {
-  e.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS))
-  );
-  self.skipWaiting(); // active le nouveau SW immédiatement
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
+  // Pas de skipWaiting automatique : l'app propose « Mettre à jour » pour ne pas recharger en pleine partie.
 });
 
-// Activation : on nettoie les anciens caches
+self.addEventListener('message', e => { if (e.data === 'skipWaiting') self.skipWaiting(); });
+
 self.addEventListener('activate', e => {
-  e.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
-    )
-  );
-  self.clients.claim();
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k !== CACHE && k !== FONTS).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
-// Fetch : stratégie "Cache first, puis réseau"
 self.addEventListener('fetch', e => {
-  // On ignore les requêtes non-GET (ex: IndexedDB n'est pas concerné ici)
-  if (e.request.method !== 'GET') return;
-  e.respondWith(
-    caches.match(e.request).then(cached =>
-      cached || fetch(e.request).then(res => {
-        // On met en cache les nouvelles ressources à la volée
-        return caches.open(CACHE_NAME).then(cache => {
-          cache.put(e.request, res.clone());
-          return res;
-        });
-      }).catch(() => cached) // fallback hors-ligne
-    )
-  );
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  // Polices Google : cache permanent après le premier chargement (fonctionne hors ligne ensuite)
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    e.respondWith(caches.open(FONTS).then(async c => {
+      const hit = await c.match(req);
+      if (hit) return hit;
+      try { const res = await fetch(req); if (res.ok || res.type === 'opaque') c.put(req, res.clone()); return res; }
+      catch { return new Response('', { status: 504 }); }
+    }));
+    return;
+  }
+
+  if (url.origin !== location.origin) return;
+
+  // Fichiers de l'app : cache d'abord (rapide, hors ligne), la nouvelle version arrive via le nouveau service worker
+  e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).then(res => {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+    return res;
+  }).catch(() => (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))));
 });
