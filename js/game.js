@@ -3,7 +3,7 @@
    manche complète + bilan, fiche joueur, journal.
    ========================================================= */
 import {
-  S, bus, COLORS, uid, createGame, endGame, nextTurn, completeRound, reverse, undo,
+  S, bus, COLORS, uid, createGame, endGame, nextTurn, playTurn, peekNext, completeLap, undoTo, reverse, undo, parseAmount, NOTABLE,
   addScore, addPenalty, toggleOut, setCurrent, renamePlayer, recolorPlayer, addPlayerToGame,
   removePlayer, swapPlayers, makeStarter, eventsOfRound, describe, player, setSetting, commit
 } from './store.js';
@@ -19,11 +19,15 @@ let draft = [];             // joueurs en cours de mise en place
 let built = false;          // structure de l'écran de jeu déjà construite ?
 let animating = false;
 let visualActive = null;    // joueur mis en avant pendant une animation
+let visualKicker = null;    // texte au centre pendant une animation
+let visualRound = null;     // numéro de manche affiché pendant une animation
+let visualDir = null;       // sens affiché pendant une animation
 let handAngle = 0;
 let lastRound = null;
 let lastScores = {};
 let openPlayerId = null;    // fiche joueur ouverte
 let bilanOpen = false;
+let bilan = { done: false }; // état du bilan en cours
 
 /* ---------- Point d'entrée ---------- */
 export function renderGame() {
@@ -180,7 +184,7 @@ function buildGame() {
           <button class="btn btn-brass btn-xl next-btn" id="nextBtn">
             <span class="hold-fill"></span><span class="lbl" id="nextLbl">Tour suivant ${icon('arrowRight')}</span>
           </button>
-          <p class="next-hint">Maintenir pour terminer la manche</p>
+          <p class="next-hint">Appui long : bilan du tour</p>
         </div>
       </div>
     </div>`;
@@ -194,12 +198,13 @@ function buildGame() {
 
   pressable($('#nextBtn'), {
     onTap: () => doNext(),
-    onHold: () => { haptic([20, 40, 20]); sound.tick(); openBilan(); },
-    onHoldStart: () => { $('#nextLbl').innerHTML = `Manche complète ${icon('fast')}`; },
-    onHoldCancel: () => { $('#nextLbl').innerHTML = `Tour suivant ${icon('arrowRight')}`; }
+    onHold: () => { if (animating) return; haptic([20, 40, 20]); sound.tick(); openBilan(); },
+    onHoldStart: () => { if (!animating) $('#nextLbl').innerHTML = `Bilan du tour ${icon('list')}`; },
+    onHoldCancel: () => { if (!animating) $('#nextLbl').innerHTML = `Tour suivant ${icon('arrowRight')}`; }
   });
-  $('#nextBtn').addEventListener('pointerup', () => setTimeout(() => { $('#nextLbl').innerHTML = `Tour suivant ${icon('arrowRight')}`; }, 50));
+  $('#nextBtn').addEventListener('pointerup', () => setTimeout(() => { if (!animating) $('#nextLbl').innerHTML = `Tour suivant ${icon('arrowRight')}`; }, 50));
   $('#felt').onclick = () => doNext();
+  $('#stage').addEventListener('click', e => { if (animating && !e.target.closest('.chip')) skipAnimation(); });
   $('#tUndo').onclick = () => {
     if (animating) return;
     if (undo()) { haptic(8); toast('Dernière action annulée'); } else toast('Rien à annuler');
@@ -228,15 +233,17 @@ function updateGame() {
   const ring = $('#ring'); if (!ring) return;
   const count = g.players.length;
   const active = visualActive ?? g.current;
-  ring.classList.toggle('ccw', g.direction === -1);
+  const dir = visualDir ?? g.direction;
+  ring.classList.toggle('ccw', dir === -1);
   ring.classList.toggle('table', !!S.settings.tableMode);
 
   // Manche
   const rn = $('#roundNum');
-  if (rn.textContent !== String(g.manche)) {
-    rn.textContent = g.manche;
-    if (lastRound !== null && g.manche > lastRound) { rn.classList.remove('flip'); void rn.offsetWidth; rn.classList.add('flip'); }
-    lastRound = g.manche;
+  const shownRound = visualRound ?? g.manche;
+  if (rn.textContent !== String(shownRound)) {
+    rn.textContent = shownRound;
+    if (lastRound !== null && shownRound > lastRound) { rn.classList.remove('flip'); void rn.offsetWidth; rn.classList.add('flip'); }
+    lastRound = shownRound;
   }
 
   // Jetons (réutilisés d'un rendu à l'autre pour animer les déplacements)
@@ -262,7 +269,7 @@ function updateGame() {
     if (lastScores[p.id] !== undefined && lastScores[p.id] !== p.score) {
       const d = p.score - lastScores[p.id];
       chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump');
-      const c = center(chip); fly((d > 0 ? '+' : '') + d, c, { x: c.x, y: c.y - 60 }, 'score-flyer');
+      if (!sheetOpen()) { const c = center(chip); fly((d > 0 ? '+' : '') + d, c, { x: c.x, y: c.y - 60 }, 'score-flyer'); }
     }
     lastScores[p.id] = p.score;
   });
@@ -272,7 +279,7 @@ function updateGame() {
   const ap = g.players[active];
   const feltName = $('#feltName');
   const everyoneOut = g.players.length === 0 || g.players.every(p => p.out);
-  $('#feltKicker').textContent = everyoneOut ? (g.players.length ? 'Tout le monde est éliminé' : 'Aucun joueur') : visualActive !== null ? 'Passe son tour' : 'À toi de jouer';
+  $('#feltKicker').textContent = everyoneOut ? (g.players.length ? 'Tout le monde est éliminé' : 'Aucun joueur') : visualKicker || 'À toi de jouer';
   const nameTxt = everyoneOut ? '' : ap?.name || '';
   if (feltName.textContent !== nameTxt) { feltName.textContent = nameTxt; feltName.classList.remove('pop'); void feltName.offsetWidth; feltName.classList.add('pop'); }
   feltName.style.color = ap ? ap.color : '';
@@ -284,7 +291,7 @@ function updateGame() {
   if (count) {
     const target = angleOf(active, count);
     let delta = ((target - handAngle) % 360 + 360) % 360; // 0..360 dans le sens horaire
-    if (g.direction === -1 && delta !== 0) delta -= 360;
+    if (dir === -1 && delta !== 0) delta -= 360;
     if (Math.abs(delta) > 0.01) handAngle += delta;
     hand.style.transform = `rotate(${handAngle}deg)`;
   }
@@ -331,40 +338,112 @@ function enableChip(chip) {
 
 /* ---------- Tour suivant (avec animation des joueurs sautés) ---------- */
 async function doNext() {
-  if (animating || !S.game) return;
-  const before = S.game.current;
+  if (animating) { skipAnimation(); return; }   // toucher pendant une animation = passer
+  if (!S.game) return;
   const steps = nextTurn();
   if (!steps.length) { toast('Aucun joueur en jeu'); return; }
-  await playSteps(steps, before);
+  await playSteps(steps);
 }
 
-async function playSteps(steps) {
-  animating = true;
+/* ---------- Lecture des étapes (tour simple ou récapitulatif de manche) ---------- */
+let skipping = false;
+let wakers = [];
+const wait = ms => new Promise(res => {
+  if (skipping) return res();
+  const t = setTimeout(res, ms);
+  wakers.push(() => { clearTimeout(t); res(); });
+});
+function skipAnimation() {
+  if (!animating || skipping) return;
+  skipping = true;
+  wakers.forEach(w => w()); wakers = [];
+  haptic(8);
+}
+const chipAt = i => { const p = S.game.players[i]; return p ? $(`.chip[data-id="${p.id}"]`) : null; };
+
+/**
+ * replay = récapitulatif d'une manche complète :
+ * le pointeur fait le tour des joueurs restants en accéléré,
+ * avec un bandeau « Fin de la manche N » et le gros bouton qui devient « Passer ».
+ */
+async function playSteps(steps, { replay = false, undoLen = null } = {}) {
+  animating = true; skipping = false; wakers = [];
   const fast = reducedMotion();
+  const roundSteps = steps.filter(s => s.type === 'manche').length;
+  const revSteps = steps.filter(s => s.type === 'reverse').length;
+  visualDir = revSteps % 2 ? -S.game.direction : null;
+  visualRound = roundSteps ? S.game.manche - roundSteps : null;
+  const stage = $('#stage');
+  let banner = null;
+  $$('.replay').forEach(b => b.remove());
+  if (replay && !fast) {
+    banner = document.createElement('div');
+    banner.className = 'replay';
+    banner.innerHTML = `${icon('fast')}<span>Récap</span>`;
+    banner.setAttribute('aria-label', 'Récapitulatif du tour');
+    $('.game-head').insertBefore(banner, $('#gameMenu'));
+    $('#nextLbl').innerHTML = `Passer ${icon('skip')}`;
+    $('#nextBtn').classList.add('is-skip');
+  }
+  const pace = replay ? Math.max(220, Math.min(560, Math.round(7000 / Math.max(1, steps.length)))) : 700;
+  $('#ring')?.classList.toggle('replaying', replay);
+
   for (const st of steps) {
-    if (st.type === 'manche') {
-      sound.round(); haptic([10, 40, 10]);
-      const rn = $('#roundNum');
-      if (rn && !fast) { const c = center(rn); burst(c.x, c.y, ['#f3b63f', '#ffd479', '#f7eedb'], { count: 28, power: 6 }); }
+    const quiet = skipping || fast;
+    if (st.type === 'reverse') {
+      visualDir = -(visualDir ?? S.game.direction); visualKicker = 'Changement de sens'; updateGame();
+      if (!quiet) { sound.tick(); haptic(10); }
+      await wait(480);
+    }
+    if (st.type === 'play') {
+      visualActive = st.index; visualKicker = 'A joué'; updateGame();
+      const chip = chipAt(st.index);
+      if (chip && !quiet) { chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump'); sound.tick(); haptic(5); }
+      await wait(pace);
     }
     if (st.type === 'skip') {
-      visualActive = st.index; updateGame();
-      const chip = $$('.chip')[st.index];
-      if (chip) {
+      visualActive = st.index; visualKicker = 'Passe son tour'; updateGame();
+      const chip = chipAt(st.index);
+      if (chip && !quiet) {
         chip.classList.remove('skip'); void chip.offsetWidth; chip.classList.add('skip');
         fly('-1', center(chip), center($('#felt')));
+        sound.skip(); haptic([30, 30, 30]);
       }
-      sound.skip(); haptic([30, 30, 30]);
-      if (!fast) await sleep(700);
+      await wait(pace + 150);
+    }
+    if (st.type === 'manche') {
+      if (!fast) {
+        sound.round(); haptic([10, 40, 10]);
+        const rn = $('#roundNum');
+        if (rn) { const c = center(rn); burst(c.x, c.y, ['#f3b63f', '#ffd479', '#f7eedb'], { count: replay ? 60 : 28, power: replay ? 8 : 6 }); }
+      }
+      visualRound = visualRound === null ? null : visualRound + 1;
+      if (visualRound === S.game.manche) visualRound = null;
+      updateGame();
+      $('#ring')?.classList.remove('replaying');
+      if (replay) await wait(450);
     }
     if (st.type === 'land') {
-      visualActive = null; updateGame();
+      visualActive = null; visualKicker = null; updateGame();
       sound.turn(); haptic(12);
       startTurnTimer();
     }
   }
-  visualActive = null;
-  animating = false;
+  visualActive = null; visualKicker = null; visualRound = null; visualDir = null;
+  animating = false; skipping = false; wakers = [];
+  $('#nextBtn')?.classList.remove('is-skip');
+  if ($('#nextLbl')) $('#nextLbl').innerHTML = `Tour suivant ${icon('arrowRight')}`;
+  $('#ring')?.classList.remove('replaying');
+  if (banner) {
+    // Le bandeau reste quelques secondes avec « Annuler », sans masquer le numéro de manche
+    banner.classList.add('undo');
+    banner.innerHTML = `<button type="button" aria-label="Annuler tout le tour saisi">${icon('undo')}Annuler</button>`;
+    banner.querySelector('button').onclick = e => {
+      e.stopPropagation(); banner.remove();
+      if (undoLen !== null ? undoTo(undoLen) : undo()) toast('Tour annulé');
+    };
+    setTimeout(() => { banner.classList.add('leave'); setTimeout(() => banner.remove(), 900); }, 4000);
+  }
   renderGame();
 }
 
@@ -405,7 +484,7 @@ function openPlayerSheet(id) {
           <button class="icon-btn" data-sc="1" aria-label="Ajouter 1 point" style="background:var(--brass);color:var(--brass-ink)">${icon('plus')}</button>
         </div>
         <div class="quick">${[-10, -5, 5, 10].map(v => `<button data-sc="${v}">${v > 0 ? '+' : ''}${v}</button>`).join('')}</div>
-        <form class="add-row" id="psCustom"><input class="field-input" type="number" inputmode="numeric" placeholder="Autre montant, ex. 25 ou -3" aria-label="Autre montant">
+        <form class="add-row" id="psCustom"><input class="field-input" inputmode="text" enterkeyhint="done" placeholder="Autre montant : +25, -3, +10-2" aria-label="Autre montant">
           <button class="btn btn-quiet">Ajouter</button></form>
       </div>
       <div class="block">
@@ -442,7 +521,7 @@ function openPlayerSheet(id) {
       else { b.dataset.confirm = '1'; b.innerHTML = `${icon('trash')} Toucher encore pour confirmer`; b.classList.add('btn-danger'); b.style.color = '#fff'; }
     }
   });
-  $('#psCustom', sheet).onsubmit = e => { e.preventDefault(); const inp = e.target.querySelector('input'); const v = parseInt(inp.value, 10); if (v) { addScore(openPlayerId, v); inp.value = ''; haptic(8); } };
+  $('#psCustom', sheet).onsubmit = e => { e.preventDefault(); const inp = e.target.querySelector('input'); const v = parseAmount(inp.value); if (v) { addScore(openPlayerId, v); inp.value = ''; haptic(8); } else inp.focus(); };
   $('#psRename', sheet).onsubmit = e => { e.preventDefault(); renamePlayer(openPlayerId, e.target.querySelector('input').value); $('.sheet-head h2').textContent = player(openPlayerId).name; };
   refreshPlayerSheet();
 }
@@ -460,57 +539,149 @@ function refreshPlayerSheet() {
    ========================================================= */
 function openBilan() {
   if (animating || !S.game) return;
+  const g0 = S.game;
+  const start = g0.players[g0.current];
+  if (!start) return;
   bilanOpen = true;
+  bilan = { startId: start.id, startName: start.name, startRound: g0.manche, undoLen: S.undo.length, openedAt: Date.now(), done: false };
   const sheet = openSheet({
-    title: `Bilan de la manche ${S.game.manche}`,
+    title: 'Bilan du tour',
     tall: true,
     body: `<div id="bilanBody"></div>`,
-    foot: `<button class="btn btn-brass btn-xl" id="bilanGo"></button>`,
+    foot: `<div class="foot-stack"><p class="next-hint" id="bilanHint"></p><button class="btn btn-brass btn-xl next-btn" id="bilanGo"><span class="hold-fill"></span><span class="lbl" id="bilanGoLbl"></span></button></div>`,
     onClose: () => { bilanOpen = false; }
   });
+
   sheet.addEventListener('click', e => {
-    const b = e.target.closest('button[data-b]'); if (!b) return;
-    const id = b.closest('[data-pid]').dataset.pid;
+    const b = e.target.closest('button'); if (!b) return;
+    const g = S.game;
+    // Encadré : chaque réponse termine le tour du joueur et passe au suivant
+    if (b.dataset.turn) {
+      if (bilan.done) return;
+      playTurn({ penalty: b.dataset.turn === 'pen', reverse: b.dataset.turn === 'rev' });
+      checkLapDone(); refreshBilan();
+      haptic(10); sound.turn();
+      return;
+    }
+    if (b.dataset.undo !== undefined) {
+      if (S.undo.length > bilan.undoLen && undo()) { checkLapDone(); refreshBilan(); haptic(8); toast('Dernière saisie annulée'); }
+      else toast('Rien à annuler dans ce bilan');
+      return;
+    }
+    // Ajustements par joueur (ne font pas avancer le tour)
+    const row = b.closest('[data-pid]'); if (!row || !b.dataset.b) return;
+    const id = row.dataset.pid;
     const act = b.dataset.b;
+    if (act === 'add' || act === 'sub') {
+      const inp = row.querySelector('input');
+      const v = parseAmount(inp.value);
+      if (v === null || v === 0) { inp.focus(); inp.classList.add('err'); setTimeout(() => inp.classList.remove('err'), 600); return; }
+      addScore(id, act === 'sub' ? -v : v);
+      sound.tick();
+    }
     if (act === 'pen') addPenalty(id, 1);
-    else if (act === 'out') toggleOut(id);
-    else addScore(id, +act);
-    haptic(8); sound.tick();
+    if (act === 'unpen') addPenalty(id, -1);
+    if (act === 'rev') { reverse(id); sound.tick(); }
+    if (act === 'out') toggleOut(id);
+    haptic(8);
   });
-  $('#bilanGo', sheet).onclick = async () => {
-    bilanOpen = false;
-    closeSheet();
-    const steps = completeRound();
-    const felt = $('#felt');
-    if (felt) { const c = center(felt); burst(c.x, c.y, S.game.players.map(p => p.color).concat(['#f3b63f']), { count: 70, power: 8 }); }
-    await playSteps(steps);
-    toast(`Manche ${S.game.manche}`, { action: 'Annuler', onAction: () => undo() });
-  };
+  sheet.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || !e.target.matches('.amount input')) return;
+    e.preventDefault();
+    e.target.closest('[data-pid]').querySelector('[data-b="add"]').click();
+  });
+
+  // Bouton du bas : « Tour complet » à maintenir, ou « Valider » quand le tour est bouclé
+  pressable($('#bilanGo', sheet), {
+    holdMs: 700,
+    onTap: () => { if (bilan.done) finishBilan(); else { toast('Maintiens le bouton pour valider un tour complet'); haptic(8); } },
+    onHold: () => { if (!bilan.done) { haptic([20, 40, 20]); completeLap(bilan.startId); finishBilan(); } }
+  });
   refreshBilan();
 }
+
+function checkLapDone() {
+  const g = S.game;
+  const since = g.events.filter(e => e.ts >= bilan.openedAt);
+  const played = since.some(e => e.type === 'turn');
+  const startSkipped = since.some(e => e.type === 'skip' && e.playerId === bilan.startId);
+  bilan.done = played && (g.players[g.current]?.id === bilan.startId || startSkipped);
+}
+
+async function finishBilan() {
+  bilanOpen = false;
+  closeSheet();
+  const g = S.game;
+  const idx = id => g.players.findIndex(p => p.id === id);
+  // Le récap rejoue exactement ce qui a été saisi depuis l'ouverture du bilan
+  const steps = g.events.filter(e => e.ts >= bilan.openedAt).flatMap(e => {
+    if (e.type === 'turn' && idx(e.playerId) >= 0) return [{ type: 'play', index: idx(e.playerId) }];
+    if (e.type === 'skip' && idx(e.playerId) >= 0) return [{ type: 'skip', index: idx(e.playerId) }];
+    if (e.type === 'reverse') return [{ type: 'reverse' }];
+    if (e.type === 'manche') return [{ type: 'manche' }];
+    return [];
+  });
+  steps.push({ type: 'land', index: g.current });
+  await playSteps(steps, { replay: true, undoLen: bilan.undoLen });
+}
+
 function refreshBilan() {
   const body = $('#bilanBody'); if (!body) return;
   const g = S.game;
-  const evs = eventsOfRound().filter(e => e.type !== 'start');
+  const evs = g.events.filter(e => e.ts >= bilan.openedAt && !['manche', 'start'].includes(e.type));
+  const cur = g.players[g.current];
+  const peek = peekNext();
+  const dirTxt = g.direction === 1 ? 'sens horaire' : 'sens inverse';
+  const card = bilan.done
+    ? `<div class="turn-card done">
+        <div class="tc-head">${icon('check')}<div><b>Tour complet</b><span>C'est de nouveau à ${esc(cur?.name || '')} de jouer</span></div></div>
+      </div>`
+    : `<div class="turn-card">
+        <div class="tc-head">${cur ? miniChip(cur) : ''}<div><b>C'est à ${esc(cur?.name || '')}</b><span>Qu'a fait ${esc(cur?.name || 'ce joueur')} pendant son tour ?</span></div></div>
+        <button class="btn btn-brass btn-block" data-turn="play">${icon('check')} A joué normalement</button>
+        <div class="tc-actions">
+          <button class="btn btn-quiet" data-turn="pen">${icon('ban')} A pris une pénalité</button>
+          <button class="btn btn-quiet" data-turn="rev">${icon('reverse')} A changé le sens</button>
+        </div>
+        <p class="tc-next">${peek.skipped.length ? `Ensuite : ${peek.skipped.map(p => esc(p.name)).join(', ')} saute${peek.skipped.length > 1 ? 'nt' : ''} son tour, puis ` : 'Ensuite : '}${esc(peek.next?.name || '')}<span class="dir">${icon('rotate')} ${dirTxt}</span></p>
+      </div>`;
+
   body.innerHTML = `
+    ${card}
     <div class="block">
-      <div class="block-title">${icon('list')} Noté pendant la manche</div>
-      ${evs.length ? `<ul class="log">${evs.slice(-12).map(logItem).join('')}</ul>` : `<p class="log muted">Rien de noté pour l'instant. Ajoute les points ou pénalités oubliés ci-dessous.</p>`}
+      <div class="block-title" style="justify-content:space-between">
+        <span style="display:flex;align-items:center;gap:6px">${icon('list')} Déroulé du tour</span>
+        <button class="mini-undo" data-undo>${icon('undo')} Annuler</button>
+      </div>
+      ${evs.length ? `<ol class="log timeline">${evs.map(logItem).join('')}</ol>`
+        : `<p class="log muted">Réponds joueur par joueur dans l'encadré, ou maintiens « Tour complet » si tout le monde a joué normalement.</p>`}
     </div>
+
+    <p class="section-label">Ajuster sans changer de joueur : points, pénalités, sens, éliminé</p>
     ${g.players.map(p => `
-      <div class="bilan-player ${p.out ? 'is-out' : ''}" data-pid="${p.id}">
+      <div class="bilan-player ${p.out ? 'is-out' : ''} ${p === cur && !bilan.done ? 'is-turn' : ''}" data-pid="${p.id}">
         ${miniChip(p)}
-        <div class="who"><b>${esc(p.name)}</b><span>${p.out ? 'Éliminé' : p.penalty ? `Passe ${p.penalty} tour${p.penalty > 1 ? 's' : ''}` : 'En jeu'}</span></div>
+        <div class="who"><b>${esc(p.name)}</b>${p.out ? '<span>Éliminé</span>' : p.penalty
+          ? `<button class="pen-pill" data-b="unpen" aria-label="Retirer une pénalité à ${esc(p.name)}">Passe ${p.penalty} tour${p.penalty > 1 ? 's' : ''} ${icon('x')}</button>` : '<span>En jeu</span>'}</div>
         <div class="pts num">${p.score}</div>
         <div class="bilan-actions">
-          <button data-b="-1" aria-label="${esc(p.name)} moins 1">−1</button>
-          <button data-b="1" aria-label="${esc(p.name)} plus 1">+1</button>
-          <button data-b="5" aria-label="${esc(p.name)} plus 5">+5</button>
-          <button data-b="pen" class="pen" aria-label="Pénalité pour ${esc(p.name)}">${icon('ban')}+1</button>
+          <div class="amount">
+            <button data-b="sub" aria-label="Retirer les points saisis à ${esc(p.name)}">${icon('minus')}</button>
+            <input inputmode="text" enterkeyhint="done" autocomplete="off" placeholder="+5, -3" aria-label="Points pour ${esc(p.name)}">
+            <button data-b="add" aria-label="Ajouter les points saisis à ${esc(p.name)}">${icon('plus')}</button>
+          </div>
+          <button data-b="pen" class="pen" aria-label="Pénalité pour ${esc(p.name)}">${icon('ban')}</button>
+          <button data-b="rev" aria-label="${esc(p.name)} a changé le sens">${icon('reverse')}</button>
           <button data-b="out" class="${p.out ? 'on' : ''}" aria-label="${p.out ? 'Remettre en jeu' : 'Éliminer'} ${esc(p.name)}">${icon('flag')}</button>
         </div>
       </div>`).join('')}`;
-  $('#bilanGo').innerHTML = evs.length ? `${icon('check')} Valider, manche suivante` : `${icon('check')} Rien à signaler, manche suivante`;
+  const tl = $('.timeline', body); if (tl) tl.scrollTop = tl.scrollHeight;
+  const go = $('#bilanGo');
+  go.classList.toggle('tap', bilan.done);
+  $('#bilanGoLbl').innerHTML = bilan.done ? `${icon('check')} Valider le tour` : `${icon('fast')} Tour complet`;
+  $('#bilanHint').textContent = bilan.done
+    ? `Retour à ${bilan.startName} : le tour est bouclé.`
+    : `Maintiens : tout le monde joue normalement jusqu'au retour à ${bilan.startName}.`;
 }
 
 function logItem(e) {

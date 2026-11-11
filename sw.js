@@ -1,6 +1,6 @@
 // sw.js — Service Worker Dé_Compte
 // À CHAQUE MISE EN LIGNE : augmenter VERSION pour que les joueurs reçoivent la nouvelle version.
-const VERSION = '2.0.1';
+const VERSION = '2.0.5';
 const CACHE = 'de-compte-' + VERSION;
 const FONTS = 'de-compte-fonts';
 

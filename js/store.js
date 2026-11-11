@@ -103,6 +103,15 @@ export function log(type, playerId = null, value = null, extra = {}) {
 }
 export const player = id => S.game?.players.find(p => p.id === id);
 export const eventsOfRound = (m = S.game?.manche) => (S.game?.events || []).filter(e => e.manche === m && e.type !== 'manche');
+/** Événements « à signaler » (hors simple déroulé des tours). */
+export const NOTABLE = ['score', 'penalty', 'reverse', 'out', 'in', 'join'];
+
+/** Lit un montant saisi : « 5 », « +5 », « -3 », « +10-2 »… Renvoie null si illisible. */
+export function parseAmount(txt) {
+  const t = String(txt || '').replace(/\s+/g, '').replace(/[−–]/g, '-');
+  if (!/^[+-]?\d+([+-]\d+)*$/.test(t)) return null;
+  return (t.match(/[+-]?\d+/g) || []).reduce((a, b) => a + parseInt(b, 10), 0);
+}
 
 /* ---------- Création de partie ---------- */
 export function createGame(players) {
@@ -173,56 +182,92 @@ function advance(from) {
   return steps;
 }
 
-/** Tour suivant (un joueur). */
-export function nextTurn() {
+/**
+ * Le joueur actif termine son tour, puis on passe au suivant.
+ *  - penalty : il a pris une pénalité (ex. la prison au Monopoly) → il sautera son prochain tour
+ *  - reverse : il a changé le sens du jeu
+ * Un seul instantané : « Annuler » défait l'ensemble.
+ */
+export function playTurn({ penalty = false, reverse = false } = {}) {
   const g = S.game;
   if (!g || eligibleCount() === 0) return [];
   snapshot();
+  const cur = g.players[g.current];
+  if (cur && !cur.out) {
+    log('turn', cur.id);
+    if (penalty) { cur.penalty++; log('penalty', cur.id, 1); }
+    if (reverse) { g.direction *= -1; log('reverse', cur.id, g.direction); }
+  }
   const steps = advance(g.current);
   commit('turn');
   return steps;
 }
+export const nextTurn = () => playTurn();
+
+/** Aperçu sans rien modifier : qui sera sauté, et qui jouera ensuite. */
+export function peekNext() {
+  const g = S.game; if (!g || !g.players.length) return { skipped: [], next: null };
+  const pen = g.players.map(p => p.penalty);
+  const skipped = [];
+  let idx = g.current;
+  for (let guard = 0; guard < n() * 60; guard++) {
+    idx = (idx + g.direction + n()) % n();
+    const p = g.players[idx];
+    if (p.out) continue;
+    if (pen[idx] > 0) { pen[idx]--; skipped.push(p); continue; }
+    return { skipped, next: p };
+  }
+  return { skipped, next: null };
+}
 
 /**
- * Manche complète : tout le monde a joué.
- * Chaque pénalité baisse de 1 (le joueur a passé cette manche),
- * la manche avance et le premier joueur reprend la main.
+ * TOUR COMPLET : il ne s'est rien passé de particulier.
+ * Le joueur actif et tous les suivants jouent normalement jusqu'à revenir
+ * au joueur `targetId` (par défaut : celui qui a la main, donc un tour de table entier).
+ * Les pénalités sont consommées au passage, la manche avance en repassant par le premier joueur.
  */
-export function completeRound() {
+export function completeLap(targetId = null) {
   const g = S.game;
   if (!g || eligibleCount() === 0) return [];
   snapshot();
-  g.players.forEach(p => {
-    if (!p.out && p.penalty > 0) { p.penalty--; log('skip', p.id, null, { round: true }); }
-  });
-  g.manche++;
-  log('manche', null, null, { full: true });
-  const steps = [{ type: 'manche' }];
-  const first = g.players[0];
-  if (!first.out && first.penalty === 0) {
-    g.current = 0;
-    steps.push({ type: 'land', index: 0 });
-  } else {
-    if (!first.out && first.penalty > 0) { first.penalty--; log('skip', first.id); steps.push({ type: 'skip', index: 0 }); }
-    // On cherche le suivant sans recompter la manche
-    let idx = 0;
-    for (let guard = 0; guard < n() * 60; guard++) {
-      idx = (idx + g.direction + n()) % n();
-      const p = g.players[idx];
-      if (p.out) continue;
-      if (p.penalty > 0) { p.penalty--; log('skip', p.id); steps.push({ type: 'skip', index: idx }); continue; }
+  const steps = [];
+  let target = targetId ? g.players.findIndex(p => p.id === targetId) : g.current;
+  if (target < 0) target = g.current;
+  let idx = g.current;
+  const cur = g.players[idx];
+  if (cur && !cur.out) { log('turn', cur.id); steps.push({ type: 'play', index: idx }); }
+  for (let guard = 0; guard < n() * 60; guard++) {
+    idx = (idx + g.direction + n()) % n();
+    if (idx === 0) { g.manche++; log('manche'); steps.push({ type: 'manche' }); }
+    const p = g.players[idx];
+    if (idx === target) {
+      if (p.out) { steps.push(...advance(idx)); break; }
+      if (p.penalty > 0) { p.penalty--; log('skip', p.id); steps.push({ type: 'skip', index: idx }); steps.push(...advance(idx)); break; }
       g.current = idx; steps.push({ type: 'land', index: idx }); break;
     }
+    if (p.out) continue;
+    if (p.penalty > 0) { p.penalty--; log('skip', p.id); steps.push({ type: 'skip', index: idx }); continue; }
+    log('turn', p.id); steps.push({ type: 'play', index: idx });
   }
-  commit('round');
+  commit('lap');
   return steps;
 }
 
-export function reverse() {
+/** Annule tout jusqu'à un point donné (ex. tout ce qui a été saisi dans un bilan). */
+export function undoTo(len) {
+  if (S.undo.length <= len) return false;
+  const snap = S.undo[len];
+  S.undo.length = len;
+  S.game = JSON.parse(snap);
+  commit('undo');
+  return true;
+}
+
+export function reverse(playerId = null) {
   if (!S.game) return;
   snapshot();
   S.game.direction *= -1;
-  log('reverse', null, S.game.direction);
+  log('reverse', playerId, S.game.direction);
   commit('reverse');
 }
 
@@ -332,9 +377,10 @@ export function describe(e) {
   const name = p ? p.name : '';
   switch (e.type) {
     case 'score': return `${name} ${e.value > 0 ? '+' : ''}${e.value} pt${Math.abs(e.value) > 1 ? 's' : ''}`;
-    case 'penalty': return e.value > 0 ? `${name} doit passer ${e.value} tour${e.value > 1 ? 's' : ''} de plus` : `${name} : pénalité retirée`;
-    case 'skip': return e.round ? `${name} a passé la manche (pénalité)` : `${name} a passé son tour`;
-    case 'reverse': return e.value === 1 ? 'Sens horaire' : 'Sens inversé';
+    case 'penalty': return e.value > 0 ? `${name} prend ${e.value === 1 ? 'une pénalité' : e.value + ' pénalités'}` : `${name} : pénalité retirée`;
+    case 'turn': return `${name} a joué`;
+    case 'skip': return `${name} saute son tour (pénalité)`;
+    case 'reverse': return name ? `${name} change le sens` : (e.value === 1 ? 'Sens horaire' : 'Sens inversé');
     case 'out': return `${name} est éliminé`;
     case 'in': return `${name} revient en jeu`;
     case 'jump': return `${name} prend la main`;
